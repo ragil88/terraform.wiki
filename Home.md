@@ -204,4 +204,70 @@ data "template_file" "user_data" {
 }
 ```
 
+* Creating AWS EC2 instances and configuring them with Ansible
+
+Below code block creates 3 EC2 instances with Ansible installed, sets the hostname for the instances, and installs Docker and Nginx using Ansible. The provisioner block copies the Ansible script and Jinja2 template to the remote instances and runs the Ansible script using the remote-exec provisioner
+
+```terraform
+resource "aws_instance" "instances" {
+  count         = var.instance_count
+  ami           = data.aws_ami.ubuntu.id
+  instance_type = "t2.micro"
+  subnet_id     = element(aws_subnet.subnets.*.id, count.index)
+  key_name      = "ssh_key"
+  user_data     = data.template_file.user_data[count.index].rendered
+  iam_instance_profile = aws_iam_instance_profile.awsiaminstanceprofile.name
+  connection {
+    type        = "ssh"
+    user        = "ubuntu"
+    private_key = tls_private_key.ssh_key.private_key_pem
+    host        = self.public_ip
+  }
+
+
+  depends_on = [null_resource.download_ssh_key]
+  # add this argument to associate the security group with the instances
+
+  vpc_security_group_ids = [aws_security_group.lb_sg.id]
+
+  # use file provisioner to copy ansible script & jinja2 template to remote instances.
+
+  provisioner "file" {
+    source      = "./script.yml"
+    destination = "/tmp/script.yml"
+  }
+
+  provisioner "file" {
+    source      = "./index.j2"
+    destination = "/tmp/index.j2"
+  }
+
+  # Run a remote-exec provisioner to install Docker & Nginx using Ansible. 
+  provisioner "remote-exec" {
+    inline = [
+      "sudo apt-get update -y",
+      "sudo apt-get install ansible -y",
+      "sudo apt install python-pip -y",
+      "sudo -H pip install docker-py",
+      "sudo apt-get install -f",
+      "sudo chmod +x /tmp/script.yml",
+      "$(which ansible-playbook) /tmp/script.yml -i ${self.public_ip} --ssh-common-args='-o StrictHostKeyChecking=no'",
+    ]
+
+    # wait for 60 seconds before trying to connect
+    # try 3 times with 10 seconds interval if connection fails
+    connection {
+      timeout   = "2m"
+      retryable = true
+      retries   = 3
+      interval  = 10
+      delay     = "60s"
+
+    }
+
+  }
+  associate_public_ip_address = true
+}
+
+```
 
