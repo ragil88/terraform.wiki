@@ -442,6 +442,7 @@ resource "aws_lb_target_group_attachment" "instances" {
 ```
 
 After the deployment is complete, navigate to the Load Balancers section in the AWS console and copy the DNS name to access the deployed application through the load balancer.
+<img width="440" alt="image" src="https://user-images.githubusercontent.com/131182048/233602169-4567c47a-d8d7-4474-97bf-8881e1f1e822.png">
 
 ![image](https://user-images.githubusercontent.com/131182048/233586531-435417b2-ad93-42f1-9cfa-bbf46b0f73fc.png)
 ![image](https://user-images.githubusercontent.com/131182048/233586618-36ef20b6-3b72-4f50-a441-d5b20409915b.png)
