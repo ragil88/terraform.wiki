@@ -14,6 +14,8 @@
 
 * Version and variables for AWS VPC and Subnets.
 
+Below code defines the Terraform version and required AWS provider version. It also declares variables for VPC and subnet and the number of instances as well. 
+
 
 
 ```terraform
