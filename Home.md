@@ -12,7 +12,7 @@
 
 
 
-* Version and Variables Configuration for AWS VPC and Subnets.
+* Version and variables for AWS VPC and Subnets.
 
 
 
@@ -46,7 +46,7 @@ variable "instance_count" {
 
 * Configuration for AWS VPC, Subnets, Internet Gateway, and Route Table
 
-Below Terraform configuration creates an AWS VPC, subnets, internet gateway, and route table. It also uses data sources to retrieve the details of availability zones and an Ubuntu Amazon Machine Image (AMI). The configuration uses variables for VPC and subnet CIDR blocks and instance count to make it more flexible and reusable. The internet gateway is associated with the VPC, and a route table is created to route all traffic to the internet gateway. Finally, the route table is associated with the subnets.
+Below code creates an AWS VPC, subnets, internet gateway, and route table. It also uses data sources to get the details of availability zones and an Ubuntu (AMI). The internet gateway is associated with the VPC, and a route table is created to route all traffic to the internet gateway. and the route table is associated with the subnets.
 
 ```terraform
 # Data Sources
