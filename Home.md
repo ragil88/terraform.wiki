@@ -1,6 +1,10 @@
-# Automating Infrastructure Deployment and Configuration using Terraform, Ansible, Docker
+# Automating Infrastructure Deployment and Configuration using Terraform, Ansible, Docker & Nginx. 
 
-## Requirements
+
+
+## **Requirements**
+
+
 
 ### 1. Use Terraform as IaaC to create the infrastructure.
 ### 2. Use Ansible to configure host services.
