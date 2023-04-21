@@ -3,7 +3,7 @@
 ## Requirements
 
 ### 1. Use Terraform as IaaC to create the infrastructure.
-### 1. Use Ansible to configure host services.
+### 2. Use Ansible to configure host services.
 
 
 
@@ -206,7 +206,9 @@ data "template_file" "user_data" {
 
 * Creating AWS EC2 instances and configuring them with Ansible
 
-Below code block creates 3 EC2 instances with Ansible installed, sets the hostname for the instances, and installs Docker and Nginx using Ansible. The provisioner block copies the Ansible script and Jinja2 template to the remote instances and runs the Ansible script using the remote-exec provisioner
+Below code block creates 3 EC2 instances with Ansible installed, sets the hostname for the instances, and installs Docker and Nginx using Ansible. The provisioner block copies the Ansible script and Jinja2 template to the remote instances and runs the Ansible script using the remote-exec provisioner.
+
+Note: Below code expects _script.yml, user_data.tpl_ and _index.j2_ files in the terraform execution directory, which are included after the terraform code.
 
 ```terraform
 resource "aws_instance" "instances" {
@@ -271,3 +273,164 @@ resource "aws_instance" "instances" {
 
 ```
 
+* script.yml.
+
+This is an Ansible playbook to install Docker, pull the Nginx Docker image, create an index.html template, run a Docker container from the Nginx image, and configure logging to CloudWatch Logs.
+
+```yml
+---
+- hosts: localhost,127.0.0.1
+  become: yes
+  tasks:
+    - name: Install Docker
+      apt:
+        name: docker.io
+        state: present
+        update_cache: yes
+
+    - name: Pull Nginx image
+      docker_image:
+        name: nginx
+        tag: stable
+        pull: yes
+
+    - name: Create index.html template
+      template:
+        src: index.j2
+        dest: /tmp/index.html
+
+    - name: Run Nginx container
+      docker_container:
+        name: nginx
+        image: nginx
+        ports:
+          - "80:80"
+        volumes:
+          - "/tmp/index.html:/usr/share/nginx/html/index.html"
+        log_driver: awslogs
+        log_options:
+          awslogs-region: us-west-2
+          awslogs-group: ContainerLogs
+...
+``` 
+
+* user_data.tpl
+
+This is a Shell script to set the hostname of a Linux system
+
+```sh
+#!/bin/bash
+hostnamectl set-hostname ${hostname}
+```
+* index.j2
+
+This is an HTML template for an Nginx web server that displays a personalized message with the hostname of the server. The message is rendered using the Jinja2 templating engine.
+
+```j2
+<html>
+<head>
+  <title>Nginx Test</title>
+</head>
+<body>
+  <h1>Hello, {{ ansible_hostname }}</h1>
+</body>
+</html>
+```
+
+* IAM and CloudWatch Configuration
+
+Below code defines resources for configuring AWS (IAM) and Amazon CloudWatch for log management. Specifically, it creates an IAM role, a policy to allow EC2 instances to send logs to CloudWatch Logs, attaches the policy to the role, creates an IAM instance profile for the role, and creates a CloudWatch log group with a retention period of 7 days. The resources defined in this code ensure that the Docker and Nginx deployed inside the EC2 instances in the previous code block can send logs to CloudWatch Logs.
+
+```terraform
+resource "aws_iam_role" "cwiam" {
+  name = "cloudwatch-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "ec2.amazonaws.com"
+        }
+      },
+    ]
+  })
+}
+
+resource "aws_iam_policy" "cwpolicy" {
+  name        = "cloudwatch-policy"
+  description = "A policy to allow EC2 instances to send logs to CloudWatch Logs"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
+        Effect   = "Allow"
+        Resource = "*"
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "awsiampolatt" {
+  role       = aws_iam_role.cwiam.name
+  policy_arn = aws_iam_policy.cwpolicy.arn
+}
+
+
+resource "aws_iam_instance_profile" "awsiaminstanceprofile" {
+  name = "awsiamcw-profile"
+  role = aws_iam_role.cwiam.name
+}
+
+resource "aws_cloudwatch_log_group" "awscwlg" {
+  name = "ContainerLogs"
+  retention_in_days = 7
+}
+```
+
+* Creating an Application Load Balancer (ALB) and attaching EC2 instances to it.
+
+Below code creates an ALB and attach EC2 instances to it. It creates an ALB listener for port 80 and forwards requests to the target groups based on path pattern. It also creates a target group for each EC2 instance and attaches them to the ALB.
+
+```terraform
+# Create an ALB
+resource "aws_lb" "alb" {
+  name               = "my-alb"
+  load_balancer_type = "application"
+  subnets            = aws_subnet.subnets.*.id
+  security_groups    = [aws_security_group.lb_sg.id]
+}
+
+# Create a listener for port 80
+resource "aws_lb_listener" "http" {
+  load_balancer_arn = aws_lb.alb.arn
+  port              = 80
+  protocol          = "HTTP"
+
+  # Forward requests to the target groups based on path pattern
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.default.arn
+  }
+}
+
+# Create target groups for each EC2 instance
+resource "aws_lb_target_group" "default" {
+  name     = "default"
+  port     = 80
+  protocol = "HTTP"
+  vpc_id   = aws_vpc.vpc.id
+}
+
+# Attach the EC2 instances to the target groups
+resource "aws_lb_target_group_attachment" "instances" {
+  count            = var.instance_count
+  target_group_arn = aws_lb_target_group.default.arn
+  target_id        = element(aws_instance.instances.*.id, count.index)
+}
+
+```
